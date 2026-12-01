@@ -5143,7 +5143,7 @@ document.addEventListener("DOMContentLoaded", async function() {
         document.getElementById('matDate').value = today;
     }
     
-    // 2. ดึงข้อมูล partTypeMapping อัตโนมัติจากไฟล์ print-tag-material.html
+ // 2. ดึงข้อมูล partTypeMapping อัตโนมัติจากไฟล์ print-tag-material.html
     try {
         const response = await fetch('print-tag-material.html');
         const htmlText = await response.text();
@@ -5155,27 +5155,13 @@ document.addEventListener("DOMContentLoaded", async function() {
             const content = script.textContent;
             if (content.includes('partTypeMapping')) {
                 try {
-                    const start = content.indexOf('{');
-                    const end = content.lastIndexOf('}');
-                    if (start !== -1 && end !== -1) {
-                        let jsonString = content.substring(start, end + 1);
-                        jsonString = jsonString
-                            .replace(/\/\/.*/g, '')           // ลบคอมเมนต์ //
-                            .replace(/'/g, '"')               // แปลง single quote เป็น double quote
-                            .replace(/,\s*([}\]])/g, '$1');   // ลบ comma ตัวสุดท้ายก่อนปิด }
-
-                        partTypeMapping = JSON.parse(jsonString);
+                    // ใช้ Regex จับเฉพาะก้อนออบเจกต์ของ partTypeMapping = { ... }; เท่านั้น
+                    const match = content.match(/partTypeMapping\s*=\s*(\{[\s\S]*?\})\s*;/);
+                    if (match && match[1]) {
+                        partTypeMapping = (new Function('return ' + match[1]))();
                     }
-                } catch (err) {
-                    try {
-                        const start = content.indexOf('{');
-                        const end = content.lastIndexOf('}');
-                        if (start !== -1 && end !== -1) {
-                            partTypeMapping = eval('(' + content.substring(start, end + 1) + ')');
-                        }
-                    } catch (e) {
-                        console.error("เกิดข้อผิดพลาดในการโหลด partTypeMapping:", e);
-                    }
+                } catch (e) {
+                    console.error("เกิดข้อผิดพลาดในการโหลด partTypeMapping:", e);
                 }
             }
         });
