@@ -5429,12 +5429,19 @@ function loadMaterialStock() {
 }
 
 function printSpecificMaterialTag(partNo, icNo, qty, typeSize, unit, date) {
-    const cleanIcNo = (!icNo || icNo === '-' || icNo === '--' || icNo === 'undefined') ? '-' : icNo;
-    const cleanType = (!typeSize || typeSize === '-' || typeSize === 'undefined') ? (partTypeMapping[partNo] || '-') : typeSize;
+    const rawPart = decodeURIComponent(partNo || '');
+    const rawIc = decodeURIComponent(icNo || '');
+    const rawType = decodeURIComponent(typeSize || '');
+    const rawUnit = decodeURIComponent(unit || 'Sheet');
+    const rawDate = decodeURIComponent(date || '');
+
+    const cleanIcNo = (!rawIc || rawIc === '-' || rawIc === '--' || rawIc === 'undefined') ? '-' : rawIc;
+    const cleanType = (!rawType || rawType === '-' || rawType === 'undefined') ? (partTypeMapping[rawPart] || '-') : rawType;
     
-    const url = `print-tag-material.html?partNo=${encodeURIComponent(partNo)}&icNo=${encodeURIComponent(cleanIcNo)}&qty=${qty}&type=${encodeURIComponent(cleanType)}&unit=${unit || 'Sheet'}&date=${date || ''}`;
+    const url = `print-tag-material.html?partNo=${encodeURIComponent(rawPart)}&icNo=${encodeURIComponent(cleanIcNo)}&qty=${encodeURIComponent(qty)}&type=${encodeURIComponent(cleanType)}&unit=${encodeURIComponent(rawUnit)}&date=${encodeURIComponent(rawDate)}`;
     window.open(url, '_blank');
 }
+
 function printMaterialTag() {
     const partNo = document.getElementById('matPartNo') ? document.getElementById('matPartNo').value.trim() : '';
     let icNo = document.getElementById('matIcNo') ? document.getElementById('matIcNo').value.trim() : generateAutoIcNo();
@@ -5457,7 +5464,6 @@ function printMaterialTag() {
     const url = `print-tag-material.html?partNo=${encodeURIComponent(partNo)}&icNo=${encodeURIComponent(icNo)}&qty=${encodeURIComponent(qty)}&type=${encodeURIComponent(type)}&unit=${encodeURIComponent(unit)}&date=${encodeURIComponent(date)}`;
     window.open(url, '_blank');
 }
-
 // 📌 ฟังก์ชันลบประวัติรายการ
 function deleteMaterialHistory(index) {
     if (confirm('คุณต้องการลบประวัติรายการนี้ใช่หรือไม่?')) {
