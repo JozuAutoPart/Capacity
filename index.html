@@ -5345,19 +5345,38 @@ function loadMaterialStock() {
     }
 
     if (typeof bms !== 'undefined' && Array.isArray(bms) && bms.length > 0) {
-        // รวมข้อมูลจาก bms และรายการล่าสุดใน localCache ที่ยังไม่มีใน bms
+        // แนบ index เดิมของชีตไว้ แล้วเรียงจากแถวล่างสุด (ใหม่สุด) ขึ้นไปบนสุด
+        const indexedBms = bms.map((item, idx) => ({
+            ...item,
+            _rowOrder: item.id ? Number(item.id) : idx,
+            unit: getSavedMatUnit(item)
+        })).sort((a, b) => b._rowOrder - a._rowOrder);
+
         const existingKeys = new Set(
-            bms.map(x => `${String(x.date || '').split('T')[0]}|${String(x.partNo || '').trim()}|${String(x.icNo || '').trim()}|${Number(x.qty || 0)}`)
+            indexedBms.map(x => `${String(x.date || '').split('T')[0]}|${String(x.partNo || '').trim()}|${String(x.icNo || '').trim()}|${Number(x.qty || 0)}`)
         );
         const pendingItems = localCache.filter(x => {
             const k = `${String(x.date || '').split('T')[0]}|${String(x.partNo || '').trim()}|${String(x.icNo || '').trim()}|${Number(x.qty || 0)}`;
             return !existingKeys.has(k);
-        });
-        mergedList = [...pendingItems, ...bms];
+        }).map((item, idx) => ({
+            ...item,
+            _rowOrder: item.id ? Number(item.id) : (999999999 + idx),
+            unit: getSavedMatUnit(item)
+        }));
+
+        mergedList = [...pendingItems, ...indexedBms];
     } else if (Array.isArray(materialHistory) && materialHistory.length > 0) {
-        mergedList = materialHistory;
+        mergedList = materialHistory.map((item, idx) => ({
+            ...item,
+            _rowOrder: item.id ? Number(item.id) : idx,
+            unit: getSavedMatUnit(item)
+        })).sort((a, b) => b._rowOrder - a._rowOrder);
     } else {
-        mergedList = localCache;
+        mergedList = localCache.map((item, idx) => ({
+            ...item,
+            _rowOrder: item.id ? Number(item.id) : idx,
+            unit: getSavedMatUnit(item)
+        })).sort((a, b) => b._rowOrder - a._rowOrder);
     }
 
     materialHistory = mergedList;
@@ -5367,7 +5386,7 @@ function loadMaterialStock() {
     materialHistory.forEach(item => {
         if (!item || !item.partNo) return;
         let typeSize = item.typeSize || partTypeMapping[item.partNo] || '-';
-        let unit = item.unit || 'Sheet';
+        let unit = getSavedMatUnit(item);
         let key = `${item.partNo}__${unit}`;
 
         if (!stockMap[key]) {
@@ -5432,7 +5451,7 @@ function loadMaterialStock() {
             materialHistory.slice(0, 15).forEach((item, index) => {
                 let rawDate = item.date || '';
                 let cleanDate = rawDate ? String(rawDate).split('T')[0] : '';
-                let itemUnit = item.unit || 'Sheet';
+                let itemUnit = getSavedMatUnit(item);
                 let typeSize = item.typeSize && item.typeSize !== '-' ? item.typeSize : (partTypeMapping[item.partNo] || '-');
                 let itemIcNo = item.icNo || '-';
                 let isIn = (item.type === 'IN' || String(item.type).toUpperCase() === 'IN');
@@ -5460,7 +5479,6 @@ function loadMaterialStock() {
         }
     }
 }
-
 function printSpecificMaterialTag(partNo, icNo, qty, typeSize, unit, date) {
     const rawPart = decodeURIComponent(partNo || '');
     const rawIc = decodeURIComponent(icNo || '');
