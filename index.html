@@ -5136,6 +5136,33 @@ function clearAllData() {
 let partTypeMapping = {};
 let materialHistory = typeof bms !== 'undefined' ? bms : [];
 
+function getMatUnitKey(item) {
+    const d = String(item.date || '').split('T')[0].trim();
+    const p = String(item.partNo || '').trim();
+    const ic = String(item.icNo || '').trim();
+    const q = Number(item.qty || 0);
+    return ic && ic !== '-' ? `IC:${ic}` : `ROW:${d}|${p}|${q}`;
+}
+
+function saveMatUnitMap(item) {
+    if (!item || !item.unit) return;
+    let map = {};
+    try {
+        map = JSON.parse(localStorage.getItem('mat_unit_map') || '{}') || {};
+    } catch (e) { map = {}; }
+    map[getMatUnitKey(item)] = item.unit;
+    localStorage.setItem('mat_unit_map', JSON.stringify(map));
+}
+
+function getSavedMatUnit(item) {
+    if (item && item.unit && String(item.unit).trim() !== '') return String(item.unit).trim();
+    let map = {};
+    try {
+        map = JSON.parse(localStorage.getItem('mat_unit_map') || '{}') || {};
+    } catch (e) { map = {}; }
+    return map[getMatUnitKey(item)] || 'Sheet';
+}
+
 document.addEventListener("DOMContentLoaded", async function() {
     // 1. ตั้งค่าวันที่ปัจจุบัน
     const today = new Date().toISOString().split('T')[0];
@@ -5143,30 +5170,39 @@ document.addEventListener("DOMContentLoaded", async function() {
         document.getElementById('matDate').value = today;
     }
     
- // 2. ดึงข้อมูล partTypeMapping อัตโนมัติจากไฟล์ print-tag-material.html
-    try {
-        const response = await fetch('print-tag-material.html');
-        const htmlText = await response.text();
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(htmlText, 'text/html');
-        
-        const scripts = doc.querySelectorAll('script');
-        scripts.forEach(script => {
-            const content = script.textContent;
-            if (content.includes('partTypeMapping')) {
-                try {
-                    // ใช้ Regex จับเฉพาะก้อนออบเจกต์ของ partTypeMapping = { ... }; เท่านั้น
-                    const match = content.match(/partTypeMapping\s*=\s*(\{[\s\S]*?\})\s*;/);
-                    if (match && match[1]) {
-                        partTypeMapping = (new Function('return ' + match[1]))();
+    // 2. โหลด partTypeMapping แบบแคชไว้ใช้ต่อ ไม่ fetch ซ้ำให้ช้า
+    const cachedMapping = localStorage.getItem('cached_partTypeMapping');
+    if (cachedMapping) {
+        try {
+            partTypeMapping = JSON.parse(cachedMapping);
+        } catch (e) {}
+    }
+
+    if (Object.keys(partTypeMapping).length === 0) {
+        try {
+            const response = await fetch('print-tag-material.html');
+            const htmlText = await response.text();
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(htmlText, 'text/html');
+            
+            const scripts = doc.querySelectorAll('script');
+            scripts.forEach(script => {
+                const content = script.textContent;
+                if (content.includes('partTypeMapping')) {
+                    try {
+                        const match = content.match(/partTypeMapping\s*=\s*(\{[\s\S]*?\})\s*;/);
+                        if (match && match[1]) {
+                            partTypeMapping = (new Function('return ' + match[1]))();
+                            localStorage.setItem('cached_partTypeMapping', JSON.stringify(partTypeMapping));
+                        }
+                    } catch (e) {
+                        console.error("เกิดข้อผิดพลาดในการโหลด partTypeMapping:", e);
                     }
-                } catch (e) {
-                    console.error("เกิดข้อผิดพลาดในการโหลด partTypeMapping:", e);
                 }
-            }
-        });
-    } catch (error) {
-        console.error("ไม่สามารถโหลดฐานข้อมูลจากไฟล์ Tag ได้:", error);
+            });
+        } catch (error) {
+            console.error("ไม่สามารถโหลดฐานข้อมูลจากไฟล์ Tag ได้:", error);
+        }
     }
 
     // 3. ผูกอีเวนต์เมื่อพิมพ์ Part No. ให้วิ่งดึง Type / Size มาใส่ช่อง input ให้อัตโนมัติ (แต่พนักงานคีย์แก้เองได้)
@@ -5194,7 +5230,7 @@ function generateAutoIcNo() {
     const now = new Date();
     const yy = String(now.getFullYear()).slice(-2);
     const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const prefix = yy + mm; // เช่น 2610
+    const prefix = yy + mm;
 
     let maxSeq = 0;
 
@@ -5270,6 +5306,7 @@ function toggleMatFormFields() {
     }
 }
 
+// 📌 ฟังก์ชันบันทึกรายการ รับ / จ่าย Material
 function submitMaterialTransaction(e) {
     e.preventDefault();
     const type = document.getElementById('matType').value;
@@ -5313,6 +5350,8 @@ function submitMaterialTransaction(e) {
         detail: detailInfo
     };
 
+    saveMatUnitMap(transaction);
+
     if (!Array.isArray(materialHistory)) materialHistory = [];
     materialHistory.unshift(transaction);
     localStorage.setItem('cached_material_history', JSON.stringify(materialHistory));
@@ -5331,6 +5370,7 @@ function submitMaterialTransaction(e) {
     loadMaterialStock();
 }
 
+// 📌 ฟังก์ชันคำนวณและแสดงผลสต็อกคงเหลือ รวมถึงประวัติ
 function loadMaterialStock() {
     let stockMap = {};
     let mergedList = [];
@@ -5345,7 +5385,6 @@ function loadMaterialStock() {
     }
 
     if (typeof bms !== 'undefined' && Array.isArray(bms) && bms.length > 0) {
-        // แนบ index เดิมของชีตไว้ แล้วเรียงจากแถวล่างสุด (ใหม่สุด) ขึ้นไปบนสุด
         const indexedBms = bms.map((item, idx) => ({
             ...item,
             _rowOrder: item.id ? Number(item.id) : idx,
@@ -5479,6 +5518,7 @@ function loadMaterialStock() {
         }
     }
 }
+
 function printSpecificMaterialTag(partNo, icNo, qty, typeSize, unit, date) {
     const rawPart = decodeURIComponent(partNo || '');
     const rawIc = decodeURIComponent(icNo || '');
@@ -5515,10 +5555,12 @@ function printMaterialTag() {
     const url = `print-tag-material.html?partNo=${encodeURIComponent(partNo)}&icNo=${encodeURIComponent(icNo)}&qty=${encodeURIComponent(qty)}&type=${encodeURIComponent(type)}&unit=${encodeURIComponent(unit)}&date=${encodeURIComponent(date)}`;
     window.open(url, '_blank');
 }
+
 // 📌 ฟังก์ชันลบประวัติรายการ
 function deleteMaterialHistory(index) {
     if (confirm('คุณต้องการลบประวัติรายการนี้ใช่หรือไม่?')) {
         materialHistory.splice(index, 1);
+        localStorage.setItem('cached_material_history', JSON.stringify(materialHistory));
         if (typeof loadMaterialStock === 'function') loadMaterialStock();
     }
 }
