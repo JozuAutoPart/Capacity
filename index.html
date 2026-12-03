@@ -1597,10 +1597,10 @@ function renderThMasterPlan() {
             monthSelect.value = `${initY}-${initM}`;
         }
 
-        const selectedYearMonth = monthSelect ? monthSelect.value : '2026-10';
+        const selectedYearMonth = monthSelect ? monthSelect.value : '2026-12';
         const parts = selectedYearMonth.split('-');
         let year = parseInt(parts[0]) || 2026;
-        let month = parseInt(parts[1]) || 10;
+        let month = parseInt(parts[1]) || 12;
         const daysInMonth = new Date(year, month, 0).getDate();
 
         // คำนวณหาเดือนก่อนหน้า (สำหรับดึงยอด Balance ยกมา)
@@ -1652,28 +1652,61 @@ function renderThMasterPlan() {
 
         tbody.innerHTML = '';
 
-        const safeParseDate = (dateStr) => {
-            if (!dateStr) return '';
-            return String(dateStr).trim().split('T')[0].substring(0, 10);
+        const normalizePart = (p) => String(p || '').trim().toUpperCase();
+
+        const safeParseDate = (dateVal) => {
+            if (!dateVal) return '';
+            if (dateVal instanceof Date && !isNaN(dateVal)) {
+                const y = dateVal.getFullYear();
+                const m = String(dateVal.getMonth() + 1).padStart(2, '0');
+                const d = String(dateVal.getDate()).padStart(2, '0');
+                return `${y}-${m}-${d}`;
+            }
+            const s = String(dateVal).trim();
+            if (s.includes('T')) {
+                const parsed = new Date(s);
+                if (!isNaN(parsed)) {
+                    const y = parsed.getFullYear();
+                    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+                    const d = String(parsed.getDate()).padStart(2, '0');
+                    return `${y}-${m}-${d}`;
+                }
+            }
+            return s.substring(0, 10);
         };
 
-        const adjustActualDate = (dateStr) => {
-            if (!dateStr) return '';
-            let s = String(dateStr).trim().split('T')[0].substring(0, 10);
-            let parts = s.split('-');
-            if (parts.length === 3) {
-                let d = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
-                d.setDate(d.getDate() + 1);
-                let y = d.getFullYear();
-                let m = String(d.getMonth() + 1).padStart(2, '0');
-                let day = String(d.getDate()).padStart(2, '0');
-                return `${y}-${m}-${day}`;
-            }
-            return s;
+        const getActualQty = (a) => {
+            if (!a) return 0;
+            const raw = (a['OK Qty'] !== undefined && a['OK Qty'] !== '') ? a['OK Qty']
+                      : (a.okQty !== undefined && a.okQty !== '') ? a.okQty
+                      : (a.qty !== undefined && a.qty !== '') ? a.qty
+                      : (a.actual !== undefined && a.actual !== '') ? a.actual : 0;
+            const num = Number(String(raw).replace(/,/g, '').trim());
+            return isNaN(num) ? 0 : num;
         };
+
+        // รวมยอด Actual ล่วงหน้าตาม PartNo + วันที่ (YYYY-MM-DD) เพื่อความเร็วและความแม่นยำ
+        const actualSummary = {};
+        if (typeof actuals !== 'undefined' && Array.isArray(actuals)) {
+            actuals.forEach(a => {
+                if (!a) return;
+                const rawPart = a.partNo || a['Part No.'] || a.part_no || a[4] || '';
+                const cleanPart = normalizePart(String(rawPart).split(' ')[0]);
+                const rawDate = a.date || a['Date'] || a.workDate || a[0] || '';
+                const dateKey = safeParseDate(rawDate);
+                const qty = getActualQty(a);
+
+                if (cleanPart && dateKey) {
+                    if (!actualSummary[cleanPart]) actualSummary[cleanPart] = {};
+                    actualSummary[cleanPart][dateKey] = (actualSummary[cleanPart][dateKey] || 0) + qty;
+                }
+            });
+        }
 
         // 4. วนลูปสร้างแถวข้อมูลของแต่ละ Part No.
         thPartList.forEach((partNo) => {
+            const targetPart = normalizePart(partNo);
+
             // คำนวณหายอด Balance สะสมยกมาจากเดือนก่อนหน้า (Opening Balance)
             let initialBalance = 0;
             for (let pd = 1; pd <= daysInPrevMonth; pd++) {
@@ -1683,23 +1716,14 @@ function renderThMasterPlan() {
                 let pPlanVal = 0;
                 if (typeof plans !== 'undefined' && Array.isArray(plans)) {
                     plans.forEach(p => {
-                        let pNo = String(p["Part No."] || p.partNo || p.PartNo || '').trim();
+                        let pNo = normalizePart(p["Part No."] || p.partNo || p.PartNo || '');
                         let pStart = safeParseDate(p.Start || p.start || p.date || p.Date || p.startDate || '');
-                        let pQty = Number(p["Plan Qty"] || p.planQty || p.qty || 0);
-                        if (pNo === partNo && pStart === pDateKey) pPlanVal += pQty;
+                        let pQty = Number(String(p["Plan Qty"] || p.planQty || p.qty || 0).replace(/,/g, '')) || 0;
+                        if (pNo === targetPart && pStart === pDateKey) pPlanVal += pQty;
                     });
                 }
 
-                let pActVal = 0;
-                if (typeof actuals !== 'undefined' && Array.isArray(actuals)) {
-                    actuals.forEach(a => {
-                        let aPart = String(a.partNo || a['Part No.'] || '').trim();
-                        let aDate = adjustActualDate(a.date || a['Date'] || '');
-                        if (aPart.split(' ')[0].trim() === partNo && aDate === pDateKey) {
-                            pActVal += Number(a.qty !== undefined ? a.qty : (a['OK Qty'] || 0));
-                        }
-                    });
-                }
+                let pActVal = (actualSummary[targetPart] && actualSummary[targetPart][pDateKey]) ? actualSummary[targetPart][pDateKey] : 0;
                 initialBalance = initialBalance + pPlanVal - pActVal;
             }
 
@@ -1741,35 +1765,26 @@ function renderThMasterPlan() {
                 let planVal = 0;
                 if (typeof plans !== 'undefined' && Array.isArray(plans)) {
                     plans.forEach(p => {
-                        let pNo = String(p["Part No."] || p.partNo || p.PartNo || '').trim();
+                        let pNo = normalizePart(p["Part No."] || p.partNo || p.PartNo || '');
                         let pStart = safeParseDate(p.Start || p.start || p.date || p.Date || p.startDate || '');
-                        let pQty = Number(p["Plan Qty"] || p.planQty || p.qty || 0);
+                        let pQty = Number(String(p["Plan Qty"] || p.planQty || p.qty || 0).replace(/,/g, '')) || 0;
 
-                        if (pNo === partNo && pStart === dateKey) {
+                        if (pNo === targetPart && pStart === dateKey) {
                             planVal += pQty;
                         }
                     });
                 }
 
-                let dayActVal = 0;
-                if (typeof actuals !== 'undefined' && Array.isArray(actuals)) {
-                    actuals.forEach(a => {
-                        let aPart = String(a.partNo || a['Part No.'] || '').trim();
-                        let aDate = adjustActualDate(a.date || a['Date'] || '');
-                        if (aPart.split(' ')[0].trim() === partNo && aDate === dateKey) {
-                            dayActVal += Number(a.qty !== undefined ? a.qty : (a['OK Qty'] || 0));
-                        }
-                    });
-                }
+                let dayActVal = (actualSummary[targetPart] && actualSummary[targetPart][dateKey]) ? actualSummary[targetPart][dateKey] : 0;
 
                 let dayDelivVal = 0;
                 const deliverySource = (typeof deliveries !== 'undefined') ? deliveries : (typeof deliveryData !== 'undefined' ? deliveryData : []);
                 if (Array.isArray(deliverySource)) {
                     deliverySource.forEach(del => {
-                        let dPart = String(del.partNo || del['Part No.'] || '').trim();
+                        let dPart = normalizePart(String(del.partNo || del['Part No.'] || '').split(' ')[0]);
                         let dDate = safeParseDate(del.date || del['Date'] || del.deliveryDate || '');
-                        if (dPart.split(' ')[0].trim() === partNo && dDate === dateKey) {
-                            dayDelivVal += Number(del.qty || del['Delivery Qty'] || del['Qty'] || 0);
+                        if (dPart === targetPart && dDate === dateKey) {
+                            dayDelivVal += Number(String(del.qty || del['Delivery Qty'] || del['Qty'] || 0).replace(/,/g, '')) || 0;
                         }
                     });
                 }
