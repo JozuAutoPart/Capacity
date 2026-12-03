@@ -7007,7 +7007,7 @@ document.addEventListener('keypress', function(e) {
             displayWidget(cachedLowStockList.length > 0 ? cachedLowStockList : lowStockList, currentActiveLine);
         }
 
-        function displayWidget(list, selectedLine) {
+     function displayWidget(list, selectedLine) {
             const currentLine = (!selectedLine || selectedLine === 'ALL') ? 'ALL' : String(selectedLine).trim().toUpperCase();
             const filteredParts = (currentLine === 'ALL') 
                 ? list 
@@ -7017,30 +7017,20 @@ document.addEventListener('keypress', function(e) {
                 let cleanStock = Math.round(item.stock).toLocaleString();
                 let cleanMin = Math.round(item.min).toLocaleString();
 
-                let lineKeyClean = String(item.line).trim().replace(/\s+/g, '_');
-                let storageKey = `producing_${lineKeyClean}_${item.partNo}`;
-                let isProducing = localStorage.getItem(storageKey) === 'true';
-
                 let bgStyle = '';
-                if (isProducing) {
-                    bgStyle = 'background-color: #0f2d1e !important; border-color: #198754 !important;';
+                if (item.days === 1) {
+                    bgStyle = 'background-color: #332701 !important; border-color: #ffc107 !important;';
+                } else if (item.days === 2) {
+                    bgStyle = 'background-color: #3d1f00 !important; border-color: #fd7e14 !important;';
                 } else {
-                    if (item.days === 1) {
-                        bgStyle = 'background-color: #332701 !important; border-color: #ffc107 !important;';
-                    } else if (item.days === 2) {
-                        bgStyle = 'background-color: #3d1f00 !important; border-color: #fd7e14 !important;';
-                    } else {
-                        bgStyle = 'background-color: #2b0c0c !important; border-color: #dc3545 !important;';
-                    }
+                    bgStyle = 'background-color: #2b0c0c !important; border-color: #dc3545 !important;';
                 }
 
-                let statusBadge = isProducing ? 
-                    `<span class="badge bg-success text-white ms-1"><i class="fas fa-check-circle me-1"></i> กำลังผลิตอยู่</span>` : 
-                    `<span class="badge bg-dark text-white ms-1 fw-bold border border-secondary"><i class="fas fa-exclamation-circle me-1"></i> ขาดมาแล้ว ${item.days} วัน</span>`;
+                let statusBadge = `<span class="badge bg-dark text-white ms-1 fw-bold border border-secondary"><i class="fas fa-exclamation-circle me-1"></i> ขาดมาแล้ว ${item.days} วัน</span>`;
 
-                return `<span class="badge border m-1 p-2" style="font-size: 13px; cursor: pointer; ${bgStyle}" title="คลิกเพื่อสลับสถานะ กำลังผลิตของ ${item.line}" onclick="toggleLineProducingStatus('${lineKeyClean}', '${item.partNo}')">
-                            <i class="fas fa-box me-1 ${isProducing ? 'text-success' : 'text-danger'}"></i>
-                            <b class="${isProducing ? 'text-success text-decoration-underline' : 'text-warning'}" style="font-size: 14px;">${item.partNo}</b> 
+                return `<span class="badge border m-1 p-2" style="font-size: 13px; ${bgStyle}">
+                            <i class="fas fa-box me-1 text-danger"></i>
+                            <b class="text-warning" style="font-size: 14px;">${item.partNo}</b> 
                             <span class="badge bg-dark text-info ms-1">Line: ${item.line}</span> 
                             ${statusBadge}
                             <span class="badge bg-light text-dark ms-1">Stock: ${cleanStock} / Min: ${cleanMin}</span>
@@ -7056,7 +7046,6 @@ document.addEventListener('keypress', function(e) {
                     <h6 class="text-danger fw-bold mb-2">
                         <i class="fas fa-exclamation-triangle me-2"></i> รายชื่อ Part No. ที่มี Stock (WIP + FG) ต่ำกว่า Minimum (ไลน์: ${selectedLine}) 
                         <span class="badge bg-danger text-white ms-2">${filteredParts.length} รายการ</span>
-                        <span class="small text-muted float-end" style="font-size: 11px; font-weight: normal;"><i class="fas fa-info-circle"></i> คลิกที่ชื่อ Part No. ของแต่ละ Line เพื่อเปลี่ยนสถานะเป็น "กำลังผลิต"</span>
                     </h6>
                     <div class="d-flex flex-wrap" style="max-height: 180px; overflow-y: auto;">
                         ${badgesHtml}
@@ -7064,29 +7053,6 @@ document.addEventListener('keypress', function(e) {
                 </div>
             `;
         }
-
-        window.toggleLineProducingStatus = function(lineName, partNo) {
-            let key = `producing_${lineName}_${partNo}`;
-            let currentVal = localStorage.getItem(key) === 'true';
-            let newVal = !currentVal;
-            
-            localStorage.setItem(key, newVal);
-            renderWidget(currentActiveLine);
-            
-            fetch(SCRIPT_URL, {
-                method: "POST",
-                mode: "no-cors",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    action: "setStatus",
-                    lineName: lineName,
-                    partNo: partNo,
-                    status: newVal
-                })
-            }).catch(err => {
-                console.error("Error syncing status:", err);
-            });
-        };
 
         window.renderZeroStockPartsByLine = syncAndRender;
 
