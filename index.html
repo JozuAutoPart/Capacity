@@ -6875,12 +6875,47 @@ document.addEventListener('keypress', function(e) {
             if (selectedLine !== undefined && selectedLine !== null) {
                 currentActiveLine = selectedLine;
             }
-            
+
             const masterDb = window.masterPartsDatabase || window.masterParts || [];
-            
+            const now = new Date();
+            const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+
+            const calcDaysFromDateStr = (dateStr) => {
+                if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return 1;
+                const parts = dateStr.split('-').map(Number);
+                const startDate = new Date(parts[0], parts[1] - 1, parts[2]);
+                const diffTime = todayMidnight - startDate;
+                const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1;
+                return diffDays > 0 ? diffDays : 1;
+            };
+
+            const getOrCreateLowDate = (lineName, partNo, fallbackDays = 1) => {
+                const lineKey = String(lineName || 'ALL').trim().replace(/\s+/g, '_').toUpperCase();
+                const cleanPart = String(partNo || '').trim().toUpperCase();
+                const key = `low_stock_since_${lineKey}_${cleanPart}`;
+                const legacyKey = `low_stock_since_${cleanPart}`;
+
+                let savedDate = localStorage.getItem(key) || localStorage.getItem(legacyKey);
+                if (!savedDate || !/^\d{4}-\d{2}-\d{2}$/.test(savedDate)) {
+                    const offsetDays = Math.max(0, (Number(fallbackDays) || 1) - 1);
+                    const d = new Date(todayMidnight.getTime() - offsetDays * 24 * 60 * 60 * 1000);
+                    savedDate = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                }
+                localStorage.setItem(key, savedDate);
+                return savedDate;
+            };
+
             if (masterDb.length === 0 || typeof actuals === 'undefined' || typeof qgate === 'undefined') {
                 if (cachedLowStockList.length > 0) {
-                    displayWidget(cachedLowStockList, currentActiveLine);
+                    const persistedCached = cachedLowStockList.map(item => {
+                        const startStr = getOrCreateLowDate(item.line, item.partNo, item.days);
+                        return {
+                            ...item,
+                            days: calcDaysFromDateStr(startStr)
+                        };
+                    });
+                    displayWidget(persistedCached, currentActiveLine);
                 } else {
                     container.innerHTML = `
                         <div class="card bg-dark text-white p-3 border-danger shadow mb-3">
@@ -6891,11 +6926,6 @@ document.addEventListener('keypress', function(e) {
             }
 
             let lowStockList = [];
-            
-            const now = new Date();
-            // เซ็ตเวลาปัจจุบันให้เป็นเที่ยงคืนเพื่อคำนวณวันขาดได้อย่างแม่นยำ
-            const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-            const todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
 
             masterDb.forEach(m => {
                 let rawPartNo = String(m['Part No.'] || m.partNo || m.PARTNO || '').trim();
@@ -6969,21 +6999,18 @@ document.addEventListener('keypress', function(e) {
                 const currentFg = Math.max(0, (totalTransferred - totalDelivered) + adjustFg);
                 const totalStock = currentwip + currentFg;
 
-                let storageKey = `low_stock_since_${partNo}`;
-                let firstLowDate = localStorage.getItem(storageKey);
+                const lineKey = String(line || 'ALL').trim().replace(/\s+/g, '_').toUpperCase();
+                const storageKey = `low_stock_since_${lineKey}_${partNo}`;
+                const legacyKey = `low_stock_since_${partNo}`;
+                let firstLowDate = localStorage.getItem(storageKey) || localStorage.getItem(legacyKey);
 
                 if (totalStock < minVal) {
-                    if (!firstLowDate) {
+                    if (!firstLowDate || !/^\d{4}-\d{2}-\d{2}$/.test(firstLowDate)) {
                         firstLowDate = todayStr;
-                        localStorage.setItem(storageKey, firstLowDate);
                     }
-                    
-                    // คำนวณวันขาดสะสมด้วยการเทียบวันที่แบบเที่ยงคืนตรงๆ
-                    let parts = firstLowDate.split('-').map(Number);
-                    let startDate = new Date(parts[0], parts[1] - 1, parts[2]);
-                    let diffTime = todayMidnight - startDate;
-                    let diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1;
-                    let daysShort = diffDays > 0 ? diffDays : 1;
+                    localStorage.setItem(storageKey, firstLowDate);
+
+                    const daysShort = calcDaysFromDateStr(firstLowDate);
 
                     lowStockList.push({
                         partNo: rawPartNo,
@@ -6993,9 +7020,8 @@ document.addEventListener('keypress', function(e) {
                         days: daysShort
                     });
                 } else {
-                    if (firstLowDate) {
-                        localStorage.removeItem(storageKey);
-                    }
+                    localStorage.removeItem(storageKey);
+                    localStorage.removeItem(legacyKey);
                 }
             });
 
@@ -7006,7 +7032,6 @@ document.addEventListener('keypress', function(e) {
 
             displayWidget(cachedLowStockList.length > 0 ? cachedLowStockList : lowStockList, currentActiveLine);
         }
-
      function displayWidget(list, selectedLine) {
             const currentLine = (!selectedLine || selectedLine === 'ALL') ? 'ALL' : String(selectedLine).trim().toUpperCase();
             const filteredParts = (currentLine === 'ALL') 
