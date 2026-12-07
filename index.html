@@ -5160,6 +5160,7 @@ function clearAllData() {
 
 let partTypeMapping = {};
 let materialHistory = typeof bms !== 'undefined' ? bms : [];
+let _matStockRenderTimer = null;
 
 function resolveMaterialUnit(rawUnit, typeOrSize) {
     const u = String(rawUnit || '').trim().toLowerCase();
@@ -5293,42 +5294,27 @@ function generateAutoIcNo() {
     const prefix = yy + mm;
 
     let maxSeq = 0;
-
-    // ตรวจสอบจาก LocalStorage ที่จำไว้ล่าสุด
     const lastSavedIc = localStorage.getItem('last_mat_ic_no');
     if (lastSavedIc && lastSavedIc.startsWith(prefix)) {
-        let seqPart = parseInt(lastSavedIc.slice(4), 10);
-        if (!isNaN(seqPart) && seqPart > maxSeq) {
-            maxSeq = seqPart;
+        const seqPart = parseInt(lastSavedIc.slice(4), 10);
+        if (!isNaN(seqPart) && seqPart > maxSeq) maxSeq = seqPart;
+    }
+
+    const sourceList = (Array.isArray(materialHistory) && materialHistory.length > 0)
+        ? materialHistory
+        : ((typeof bms !== 'undefined' && Array.isArray(bms)) ? bms : []);
+
+    for (let i = 0; i < sourceList.length; i++) {
+        const item = sourceList[i];
+        if (!item) continue;
+        const icVal = String(item.icNo || item.ic_no || item[5] || item[4] || '').trim();
+        if (icVal.startsWith(prefix)) {
+            const seqPart = parseInt(icVal.slice(4), 10);
+            if (!isNaN(seqPart) && seqPart > maxSeq) maxSeq = seqPart;
         }
     }
 
-    // รวมข้อมูลย้อนหลังทั้งหมด (จาก Google Sheets / BMS)
-    let allData = [];
-    if (typeof bms !== 'undefined' && Array.isArray(bms)) {
-        allData = allData.concat(bms);
-    }
-    if (typeof materialHistory !== 'undefined' && Array.isArray(materialHistory)) {
-        allData = allData.concat(materialHistory);
-    }
-
-    // ค้นหาลำดับรันนิ่งสูงสุดในเดือนนั้น
-    allData.forEach(item => {
-        if (item) {
-            let icVal = item.icNo || item.ic_no || item[5] || item[4] || '';
-            icVal = String(icVal).trim();
-            
-            if (icVal.startsWith(prefix)) {
-                let seqPart = parseInt(icVal.slice(4), 10);
-                if (!isNaN(seqPart) && seqPart > maxSeq) {
-                    maxSeq = seqPart;
-                }
-            }
-        }
-    });
-
-    let nextSeq = String(maxSeq + 1).padStart(3, '0');
-    return prefix + nextSeq;
+    return prefix + String(maxSeq + 1).padStart(3, '0');
 }
 
 // 📌 ฟังก์ชันสำหรับสั่งอัปเดตช่อง IC No. บนหน้าฟอร์ม
@@ -5431,13 +5417,26 @@ function submitMaterialTransaction(e) {
     loadMaterialStock();
 }
 
-// 📌 ฟังก์ชันคำนวณและแสดงผลสต็อกคงเหลือ รวมถึงประวัติ
+function scheduleLoadMaterialStock(delayMs = 80) {
+    if (_matStockRenderTimer) clearTimeout(_matStockRenderTimer);
+    _matStockRenderTimer = setTimeout(() => {
+        _matStockRenderTimer = null;
+        loadMaterialStockNow();
+    }, delayMs);
+}
+
+// 📌 ฟังก์ชันเรียกคำนวณสต็อก (กันเรียกซ้ำถี่เกินไปตอนโหลดหน้า)
 function loadMaterialStock() {
-    let stockMap = {};
+    scheduleLoadMaterialStock(50);
+}
+
+// 📌 ฟังก์ชันคำนวณและแสดงผลสต็อกคงเหลือ รวมถึงประวัติ
+function loadMaterialStockNow() {
+    const stockMap = {};
     let mergedList = [];
 
-    const localCacheRaw = localStorage.getItem('cached_material_history');
     let localCache = [];
+    const localCacheRaw = localStorage.getItem('cached_material_history');
     if (localCacheRaw) {
         try {
             const parsed = JSON.parse(localCacheRaw);
@@ -5455,14 +5454,17 @@ function loadMaterialStock() {
         const existingKeys = new Set(
             indexedBms.map(x => `${String(x.date || '').split('T')[0]}|${String(x.partNo || '').trim()}|${String(x.icNo || '').trim()}|${Number(x.qty || 0)}`)
         );
-        const pendingItems = localCache.filter(x => {
-            const k = `${String(x.date || '').split('T')[0]}|${String(x.partNo || '').trim()}|${String(x.icNo || '').trim()}|${Number(x.qty || 0)}`;
-            return !existingKeys.has(k);
-        }).map((item, idx) => ({
-            ...item,
-            _rowOrder: item.id ? Number(item.id) : (999999999 + idx),
-            unit: getSavedMatUnit(item)
-        }));
+
+        const pendingItems = localCache
+            .filter(x => {
+                const k = `${String(x.date || '').split('T')[0]}|${String(x.partNo || '').trim()}|${String(x.icNo || '').trim()}|${Number(x.qty || 0)}`;
+                return !existingKeys.has(k);
+            })
+            .map((item, idx) => ({
+                ...item,
+                _rowOrder: item.id ? Number(item.id) : (999999999 + idx),
+                unit: getSavedMatUnit(item)
+            }));
 
         mergedList = [...pendingItems, ...indexedBms];
     } else if (Array.isArray(materialHistory) && materialHistory.length > 0) {
@@ -5480,14 +5482,20 @@ function loadMaterialStock() {
     }
 
     materialHistory = mergedList;
-    updateIcNoInput();
+
+    const typeSelect = document.getElementById('matType');
+    const icInput = document.getElementById('matIcNo');
+    if (icInput && (!typeSelect || typeSelect.value === 'IN')) {
+        icInput.value = generateAutoIcNo();
+    }
 
     // 1. คำนวณสต็อกคงเหลือ (แยกหน่วยตาม partNo + unit)
-    materialHistory.forEach(item => {
-        if (!item || !item.partNo) return;
-        let typeSize = (item.typeSize && item.typeSize !== '-') ? item.typeSize : (partTypeMapping[item.partNo] || '-');
-        let unit = getSavedMatUnit({ ...item, typeSize });
-        let key = `${item.partNo}__${unit}`;
+    for (let i = 0; i < materialHistory.length; i++) {
+        const item = materialHistory[i];
+        if (!item || !item.partNo) continue;
+        const typeSize = (item.typeSize && item.typeSize !== '-') ? item.typeSize : (partTypeMapping[item.partNo] || '-');
+        const unit = getSavedMatUnit({ ...item, typeSize });
+        const key = `${item.partNo}__${unit}`;
 
         if (!stockMap[key]) {
             stockMap[key] = {
@@ -5506,7 +5514,7 @@ function loadMaterialStock() {
         } else {
             stockMap[key].out += Number(item.qty || 0);
         }
-    });
+    }
 
     const searchBox = document.getElementById('matSearchBox');
     const keyword = searchBox ? searchBox.value.toLowerCase().trim() : '';
@@ -5514,20 +5522,20 @@ function loadMaterialStock() {
     // 2. แสดงผลตารางสต็อก
     const stockBody = document.getElementById('matStockTableBody');
     if (stockBody) {
-        stockBody.innerHTML = '';
-        
-        let filteredKeys = Object.keys(stockMap).filter(key => {
-            let item = stockMap[key];
-            return item.partNo.toLowerCase().includes(keyword) || item.typeSize.toLowerCase().includes(keyword) || (item.icNo && item.icNo.toLowerCase().includes(keyword));
+        const filteredKeys = Object.keys(stockMap).filter(key => {
+            const item = stockMap[key];
+            return item.partNo.toLowerCase().includes(keyword) ||
+                item.typeSize.toLowerCase().includes(keyword) ||
+                (item.icNo && item.icNo.toLowerCase().includes(keyword));
         });
 
         if (filteredKeys.length === 0) {
             stockBody.innerHTML = `<tr><td colspan="6" class="text-center text-muted">ไม่พบข้อมูล Material ที่ค้นหา</td></tr>`;
         } else {
-            filteredKeys.forEach(key => {
-                let item = stockMap[key];
-                let balance = item.in - item.out;
-                stockBody.innerHTML += `
+            stockBody.innerHTML = filteredKeys.map(key => {
+                const item = stockMap[key];
+                const balance = item.in - item.out;
+                return `
                     <tr>
                         <td class="fw-bold">${item.partNo}</td>
                         <td><strong>${item.icNo || '-'}</strong></td>
@@ -5537,26 +5545,24 @@ function loadMaterialStock() {
                         <td class="fw-bold text-info">${balance.toLocaleString()} ${item.unit}</td>
                     </tr>
                 `;
-            });
+            }).join('');
         }
     }
 
     // 3. แสดงผลตารางประวัติ 15 รายการล่าสุด
     const historyBody = document.getElementById('matHistoryTableBody');
     if (historyBody) {
-        historyBody.innerHTML = '';
         if (materialHistory.length === 0) {
             historyBody.innerHTML = `<tr><td colspan="8" class="text-center text-muted">ยังไม่มีประวัติการทำรายการ</td></tr>`;
         } else {
-            materialHistory.slice(0, 15).forEach((item, index) => {
-                let rawDate = item.date || '';
-                let cleanDate = rawDate ? String(rawDate).split('T')[0] : '';
-                let typeSize = item.typeSize && item.typeSize !== '-' ? item.typeSize : (partTypeMapping[item.partNo] || '-');
-                let itemUnit = getSavedMatUnit({ ...item, typeSize });
-                let itemIcNo = item.icNo || '-';
-                let isIn = (item.type === 'IN' || String(item.type).toUpperCase() === 'IN');
-                
-                historyBody.innerHTML += `
+            historyBody.innerHTML = materialHistory.slice(0, 15).map((item, index) => {
+                const cleanDate = item.date ? String(item.date).split('T')[0] : '';
+                const typeSize = item.typeSize && item.typeSize !== '-' ? item.typeSize : (partTypeMapping[item.partNo] || '-');
+                const itemUnit = getSavedMatUnit({ ...item, typeSize });
+                const itemIcNo = item.icNo || '-';
+                const isIn = (item.type === 'IN' || String(item.type).toUpperCase() === 'IN');
+
+                return `
                     <tr>
                         <td>${cleanDate}</td>
                         <td><span class="badge ${isIn ? 'bg-success' : 'bg-danger'}">${isIn ? 'รับเข้า' : 'จ่ายออก'}</span></td>
@@ -5575,7 +5581,7 @@ function loadMaterialStock() {
                         </td>
                     </tr>
                 `;
-            });
+            }).join('');
         }
     }
 }
