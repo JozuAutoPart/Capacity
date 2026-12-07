@@ -1968,7 +1968,7 @@ let datasets = machines.map((mach, idx) => {
         });
     });
 }
-    // --- TAB 3: PLANNING (การวางแผนการผลิต) ---
+// --- TAB 3: PLANNING (การวางแผนการผลิต) ---
 let selectedPlanLine = 'ALL';
 
 function submitPlan(e) {
@@ -2109,42 +2109,44 @@ function renderPlans() {
     .sort((a, b) => {
         let dateA = new Date(a["Start"] || a.Start || 0);
         let dateB = new Date(b["Start"] || b.Start || 0);
-        return dateB - dateA;
+        if (dateB - dateA !== 0) return dateB - dateA;
+        return Number(b.id || 0) - Number(a.id || 0);
     });
 
-    // 4. แสดงผลลงตาราง
+    // 4. แสดงผลลงตาราง (จำกัดแค่ 15 รายการล่าสุด)
     if (!displayPlans || displayPlans.length === 0) {
         tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted">ไม่พบข้อมูลแผนการผลิต (หรือผลิตครบหมดแล้ว)</td></tr>`;
         return;
     }
 
-    displayPlans.forEach(plan => {
-        const tr = document.createElement('tr');
-        
+    const latestPlans = displayPlans.slice(0, 15);
+
+    tbody.innerHTML = latestPlans.map(plan => {
         const partNo = plan["Part No."] || '';
         const lotNo = plan["Lot No."] || '';
         const planQty = plan["Plan Qty"] || 0;
         const line = plan.Line || '';
         const planId = plan.id !== undefined ? plan.id : '';
 
-        tr.innerHTML = `
-            <td>${plan.Start ? String(plan.Start).split('T')[0] : ''}</td>
-            <td>${plan.Finish ? String(plan.Finish).split('T')[0] : ''}</td>
-            <td><span class="badge bg-secondary">${line}</span></td>
-            <td class="fw-bold text-info">${partNo}</td>
-            <td>${lotNo}</td>
-            <td>${Number(planQty).toLocaleString()}</td>
-            <td class="text-center text-nowrap">
-                <a href="print-tag.html?partNo=${encodeURIComponent(partNo)}&lotNo=${encodeURIComponent(lotNo)}&qty=${planQty}&line=${encodeURIComponent(line)}" target="_blank" class="btn btn-outline-warning btn-sm py-0 px-2 me-1" title="พิมพ์ Tag">
-                    <i class="fas fa-print"></i>
-                </a>
-                <button class="btn btn-outline-danger btn-sm py-0 px-2" onclick="deletePlan('${planId}')" title="ลบแผนผลิตนี้">
-                    <i class="fas fa-trash"></i>
-                </button>
-            </td>
+        return `
+            <tr>
+                <td>${plan.Start ? String(plan.Start).split('T')[0] : ''}</td>
+                <td>${plan.Finish ? String(plan.Finish).split('T')[0] : ''}</td>
+                <td><span class="badge bg-secondary">${line}</span></td>
+                <td class="fw-bold text-info">${partNo}</td>
+                <td>${lotNo}</td>
+                <td>${Number(planQty).toLocaleString()}</td>
+                <td class="text-center text-nowrap">
+                    <a href="print-tag.html?partNo=${encodeURIComponent(partNo)}&lotNo=${encodeURIComponent(lotNo)}&qty=${planQty}&line=${encodeURIComponent(line)}" target="_blank" class="btn btn-outline-warning btn-sm py-0 px-2 me-1" title="พิมพ์ Tag">
+                        <i class="fas fa-print"></i>
+                    </a>
+                    <button class="btn btn-outline-danger btn-sm py-0 px-2" onclick="deletePlan('${planId}')" title="ลบแผนผลิตนี้">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </td>
+            </tr>
         `;
-        tbody.appendChild(tr);
-    });
+    }).join('');
 }
 
 function deletePlan(id) {
