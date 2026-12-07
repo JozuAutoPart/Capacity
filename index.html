@@ -5161,6 +5161,16 @@ function clearAllData() {
 let partTypeMapping = {};
 let materialHistory = typeof bms !== 'undefined' ? bms : [];
 
+function resolveMaterialUnit(rawUnit, typeOrSize) {
+    const u = String(rawUnit || '').trim().toLowerCase();
+    const spec = String(typeOrSize || '').trim().toLowerCase();
+
+    if (u === 'kg' || u === 'kg.' || /\bkg\b/i.test(spec)) return 'Kg.';
+    if (/\bcoil\b|xcoil\b|\/coil/i.test(spec) || u === 'coil') return 'Coil';
+    if (u === 'sheet') return 'Sheet';
+    return rawUnit ? String(rawUnit).trim() : 'Sheet';
+}
+
 function getMatUnitKey(item) {
     const d = String(item.date || '').split('T')[0].trim();
     const p = String(item.partNo || '').trim();
@@ -5170,22 +5180,43 @@ function getMatUnitKey(item) {
 }
 
 function saveMatUnitMap(item) {
-    if (!item || !item.unit) return;
+    if (!item) return;
+    const typeSize = item.typeSize || partTypeMapping[item.partNo] || '';
+    const resolvedUnit = resolveMaterialUnit(item.unit, typeSize);
     let map = {};
     try {
         map = JSON.parse(localStorage.getItem('mat_unit_map') || '{}') || {};
     } catch (e) { map = {}; }
-    map[getMatUnitKey(item)] = item.unit;
+    map[getMatUnitKey(item)] = resolvedUnit;
     localStorage.setItem('mat_unit_map', JSON.stringify(map));
 }
 
 function getSavedMatUnit(item) {
-    if (item && item.unit && String(item.unit).trim() !== '') return String(item.unit).trim();
+    if (!item) return 'Sheet';
+    const typeSize = (item.typeSize && item.typeSize !== '-')
+        ? item.typeSize
+        : (partTypeMapping[item.partNo] || '');
+
     let map = {};
     try {
         map = JSON.parse(localStorage.getItem('mat_unit_map') || '{}') || {};
     } catch (e) { map = {}; }
-    return map[getMatUnitKey(item)] || 'Sheet';
+
+    const rawUnit = (item.unit && String(item.unit).trim() !== '')
+        ? String(item.unit).trim()
+        : (map[getMatUnitKey(item)] || '');
+
+    return resolveMaterialUnit(rawUnit, typeSize);
+}
+
+function syncUnitSelectByTypeSize(typeSizeVal) {
+    const unitSelect = document.getElementById('matUnit');
+    if (!unitSelect) return;
+    const detected = resolveMaterialUnit('', typeSizeVal);
+    if (detected === 'Coil' || detected === 'Sheet' || detected === 'Kg.') {
+        const hasOption = Array.from(unitSelect.options).some(opt => opt.value === detected);
+        if (hasOption) unitSelect.value = detected;
+    }
 }
 
 document.addEventListener("DOMContentLoaded", async function() {
@@ -5230,7 +5261,7 @@ document.addEventListener("DOMContentLoaded", async function() {
         }
     }
 
-    // 3. ผูกอีเวนต์เมื่อพิมพ์ Part No. ให้วิ่งดึง Type / Size มาใส่ช่อง input ให้อัตโนมัติ (แต่พนักงานคีย์แก้เองได้)
+    // 3. ผูกอีเวนต์เมื่อพิมพ์ Part No. ให้วิ่งดึง Type / Size และสลับหน่วย (Coil / Sheet) ให้อัตโนมัติ
     const partNoInput = document.getElementById('matPartNo');
     const typeSizeInput = document.getElementById('matTypeSize');
 
@@ -5239,7 +5270,11 @@ document.addEventListener("DOMContentLoaded", async function() {
             const partNo = this.value.trim();
             if (partTypeMapping[partNo]) {
                 typeSizeInput.value = partTypeMapping[partNo];
+                syncUnitSelectByTypeSize(partTypeMapping[partNo]);
             }
+        });
+        typeSizeInput.addEventListener('input', function() {
+            syncUnitSelectByTypeSize(this.value);
         });
     }
 
@@ -5347,7 +5382,8 @@ function submitMaterialTransaction(e) {
     
     const qty = Number(document.getElementById('matQty').value || 0);
     const unitSelect = document.getElementById('matUnit');
-    const unit = unitSelect ? unitSelect.value : 'Sheet';
+    const rawUnit = unitSelect ? unitSelect.value : 'Sheet';
+    const unit = resolveMaterialUnit(rawUnit, typeSize);
     
     let detailInfo = '';
     if(type === 'IN') {
@@ -5449,8 +5485,8 @@ function loadMaterialStock() {
     // 1. คำนวณสต็อกคงเหลือ (แยกหน่วยตาม partNo + unit)
     materialHistory.forEach(item => {
         if (!item || !item.partNo) return;
-        let typeSize = item.typeSize || partTypeMapping[item.partNo] || '-';
-        let unit = getSavedMatUnit(item);
+        let typeSize = (item.typeSize && item.typeSize !== '-') ? item.typeSize : (partTypeMapping[item.partNo] || '-');
+        let unit = getSavedMatUnit({ ...item, typeSize });
         let key = `${item.partNo}__${unit}`;
 
         if (!stockMap[key]) {
@@ -5515,8 +5551,8 @@ function loadMaterialStock() {
             materialHistory.slice(0, 15).forEach((item, index) => {
                 let rawDate = item.date || '';
                 let cleanDate = rawDate ? String(rawDate).split('T')[0] : '';
-                let itemUnit = getSavedMatUnit(item);
                 let typeSize = item.typeSize && item.typeSize !== '-' ? item.typeSize : (partTypeMapping[item.partNo] || '-');
+                let itemUnit = getSavedMatUnit({ ...item, typeSize });
                 let itemIcNo = item.icNo || '-';
                 let isIn = (item.type === 'IN' || String(item.type).toUpperCase() === 'IN');
                 
@@ -5548,11 +5584,11 @@ function printSpecificMaterialTag(partNo, icNo, qty, typeSize, unit, date) {
     const rawPart = decodeURIComponent(partNo || '');
     const rawIc = decodeURIComponent(icNo || '');
     const rawType = decodeURIComponent(typeSize || '');
-    const rawUnit = decodeURIComponent(unit || 'Sheet');
     const rawDate = decodeURIComponent(date || '');
 
     const cleanIcNo = (!rawIc || rawIc === '-' || rawIc === '--' || rawIc === 'undefined') ? '-' : rawIc;
     const cleanType = (!rawType || rawType === '-' || rawType === 'undefined') ? (partTypeMapping[rawPart] || '-') : rawType;
+    const rawUnit = resolveMaterialUnit(decodeURIComponent(unit || ''), cleanType);
     
     const url = `print-tag-material.html?partNo=${encodeURIComponent(rawPart)}&icNo=${encodeURIComponent(cleanIcNo)}&qty=${encodeURIComponent(qty)}&type=${encodeURIComponent(cleanType)}&unit=${encodeURIComponent(rawUnit)}&date=${encodeURIComponent(rawDate)}`;
     window.open(url, '_blank');
@@ -5568,7 +5604,8 @@ function printMaterialTag() {
     const typeSizeInput = document.getElementById('matTypeSize');
     const type = typeSizeInput && typeSizeInput.value.trim() !== '' ? typeSizeInput.value.trim() : (partTypeMapping[partNo] || '');
     
-    const unit = document.getElementById('matUnit') ? document.getElementById('matUnit').value : 'Sheet';
+    const rawUnit = document.getElementById('matUnit') ? document.getElementById('matUnit').value : 'Sheet';
+    const unit = resolveMaterialUnit(rawUnit, type);
     const date = document.getElementById('matDate') ? document.getElementById('matDate').value : '';
 
     if (!partNo) {
