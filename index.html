@@ -5226,8 +5226,16 @@ document.addEventListener("DOMContentLoaded", async function() {
     if(document.getElementById('matDate')) {
         document.getElementById('matDate').value = today;
     }
+
+    // 2. ผูกช่องค้นหาสต็อกให้กรองทันทีเมื่อพิมพ์
+    const searchBox = document.getElementById('matSearchBox');
+    if (searchBox) {
+        searchBox.addEventListener('input', function() {
+            loadMaterialStockNow();
+        });
+    }
     
-    // 2. โหลด partTypeMapping แบบแคชไว้ใช้ต่อ ไม่ fetch ซ้ำให้ช้า
+    // 3. โหลด partTypeMapping แบบแคชไว้ใช้ต่อ ไม่ fetch ซ้ำให้ช้า
     const cachedMapping = localStorage.getItem('cached_partTypeMapping');
     if (cachedMapping) {
         try {
@@ -5262,7 +5270,7 @@ document.addEventListener("DOMContentLoaded", async function() {
         }
     }
 
-    // 3. ผูกอีเวนต์เมื่อพิมพ์ Part No. ให้วิ่งดึง Type / Size และสลับหน่วย (Coil / Sheet) ให้อัตโนมัติ
+    // 4. ผูกอีเวนต์เมื่อพิมพ์ Part No. ให้วิ่งดึง Type / Size และสลับหน่วย (Coil / Sheet) ให้อัตโนมัติ
     const partNoInput = document.getElementById('matPartNo');
     const typeSizeInput = document.getElementById('matTypeSize');
 
@@ -5279,10 +5287,10 @@ document.addEventListener("DOMContentLoaded", async function() {
         });
     }
 
-    // 4. แสดง IC No. เบื้องต้นทันทีที่โหลดหน้าเว็บ
+    // 5. แสดง IC No. เบื้องต้นทันทีที่โหลดหน้าเว็บ
     updateIcNoInput();
 
-    // 5. โหลดประวัติสต็อก
+    // 6. โหลดประวัติสต็อก
     loadMaterialStock();
 });
 
@@ -5430,7 +5438,7 @@ function loadMaterialStock() {
     scheduleLoadMaterialStock(50);
 }
 
-// 📌 ฟังก์ชันคำนวณและแสดงผลสต็อกคงเหลือ รวมถึงประวัติ
+// 📌 ฟังก์ชันคำนวณและแสดงผลสต็อกคงเหลือ (แบบค้นหา) รวมถึงประวัติ
 function loadMaterialStockNow() {
     const stockMap = {};
     let mergedList = [];
@@ -5500,14 +5508,21 @@ function loadMaterialStockNow() {
         if (!stockMap[key]) {
             stockMap[key] = {
                 partNo: item.partNo,
-                icNo: item.icNo || '',
+                icNo: '',
+                icList: [],
                 typeSize: typeSize,
                 unit: unit,
                 in: 0,
                 out: 0
             };
         }
-        if (item.icNo && item.icNo !== '-') stockMap[key].icNo = item.icNo;
+        if (item.icNo && item.icNo !== '-') {
+            const cleanIc = String(item.icNo).trim();
+            stockMap[key].icNo = cleanIc;
+            if (!stockMap[key].icList.includes(cleanIc)) {
+                stockMap[key].icList.push(cleanIc);
+            }
+        }
 
         if (item.type === 'IN' || String(item.type).toUpperCase() === 'IN') {
             stockMap[key].in += Number(item.qty || 0);
@@ -5519,33 +5534,42 @@ function loadMaterialStockNow() {
     const searchBox = document.getElementById('matSearchBox');
     const keyword = searchBox ? searchBox.value.toLowerCase().trim() : '';
 
-    // 2. แสดงผลตารางสต็อก
+    // 2. แสดงผลตารางสต็อก (แสดงเฉพาะเมื่อมีการค้นหา Part No. / Type / IC No.)
     const stockBody = document.getElementById('matStockTableBody');
     if (stockBody) {
-        const filteredKeys = Object.keys(stockMap).filter(key => {
-            const item = stockMap[key];
-            return item.partNo.toLowerCase().includes(keyword) ||
-                item.typeSize.toLowerCase().includes(keyword) ||
-                (item.icNo && item.icNo.toLowerCase().includes(keyword));
-        });
-
-        if (filteredKeys.length === 0) {
-            stockBody.innerHTML = `<tr><td colspan="6" class="text-center text-muted">ไม่พบข้อมูล Material ที่ค้นหา</td></tr>`;
+        if (!keyword) {
+            stockBody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">พิมพ์ Part No., IC No. หรือ Type / Size ในช่องค้นหาด้านบนขวาเพื่อดูจำนวน Stock คงเหลือ</td></tr>`;
         } else {
-            stockBody.innerHTML = filteredKeys.map(key => {
+            const filteredKeys = Object.keys(stockMap).filter(key => {
                 const item = stockMap[key];
-                const balance = item.in - item.out;
-                return `
-                    <tr>
-                        <td class="fw-bold">${item.partNo}</td>
-                        <td><strong>${item.icNo || '-'}</strong></td>
-                        <td>${item.typeSize}</td>
-                        <td class="text-success">+${item.in.toLocaleString()}</td>
-                        <td class="text-danger">-${item.out.toLocaleString()}</td>
-                        <td class="fw-bold text-info">${balance.toLocaleString()} ${item.unit}</td>
-                    </tr>
-                `;
-            }).join('');
+                const matchIcList = Array.isArray(item.icList) && item.icList.some(ic => ic.toLowerCase().includes(keyword));
+                return item.partNo.toLowerCase().includes(keyword) ||
+                    item.typeSize.toLowerCase().includes(keyword) ||
+                    matchIcList;
+            });
+
+            if (filteredKeys.length === 0) {
+                stockBody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">ไม่พบข้อมูล Material ที่ค้นหา</td></tr>`;
+            } else {
+                stockBody.innerHTML = filteredKeys.map(key => {
+                    const item = stockMap[key];
+                    const balance = item.in - item.out;
+                    const icTitle = item.icList && item.icList.length > 0 ? item.icList.join(', ') : '-';
+                    const icCountBadge = item.icList && item.icList.length > 1
+                        ? `<span class="badge bg-secondary ms-1" title="${icTitle}">${item.icList.length} IC</span>`
+                        : '';
+                    return `
+                        <tr>
+                            <td class="fw-bold" style="white-space: nowrap;">${item.partNo}</td>
+                            <td style="white-space: nowrap;" title="${icTitle}"><strong>${item.icNo || '-'}</strong>${icCountBadge}</td>
+                            <td>${item.typeSize}</td>
+                            <td class="text-success" style="white-space: nowrap;">+${item.in.toLocaleString()}</td>
+                            <td class="text-danger" style="white-space: nowrap;">-${item.out.toLocaleString()}</td>
+                            <td class="fw-bold text-info" style="white-space: nowrap;">${balance.toLocaleString()} ${item.unit}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
         }
     }
 
