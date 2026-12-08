@@ -7567,7 +7567,31 @@ document.addEventListener("DOMContentLoaded", function() {
         setTimeout(wrapRenderFunctions, 500);
     });
 })();
+// ==========================================
+// 🧹 ตัวช่วยลดภาระหน่วยความจำ (Memory Guard)
+// ==========================================
+(function () {
+    if (window.__MEMORY_GUARD_INSTALLED__) return;
+    window.__MEMORY_GUARD_INSTALLED__ = true;
 
+    // จำกัดขนาด localStorage cache ของประวัติไม่ให้บวมเกินไป (เก็บ 200 รายการล่าสุด)
+    const CACHE_KEYS_TO_TRIM = ['cached_material_history'];
+    function trimLargeLocalCaches() {
+        CACHE_KEYS_TO_TRIM.forEach((key) => {
+            try {
+                const raw = localStorage.getItem(key);
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed) && parsed.length > 200) {
+                    localStorage.setItem(key, JSON.stringify(parsed.slice(0, 200)));
+                }
+            } catch (e) {}
+        });
+    }
+
+    trimLargeLocalCaches();
+    window.addEventListener('beforeunload', trimLargeLocalCaches);
+})();
 </script>
 </body>
 </html>
