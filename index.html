@@ -7469,7 +7469,104 @@ document.addEventListener("DOMContentLoaded", function() {
     });
 });
  
+// ==========================================
+// ⚡ ตัวคุมความเร็วและกันค้างทุกหน้า (Global Render Guard)
+// ==========================================
+(function () {
+    if (window.__GLOBAL_RENDER_GUARD_INSTALLED__) return;
+    window.__GLOBAL_RENDER_GUARD_INSTALLED__ = true;
 
+    const pendingFns = new Map();
+    let flushTimer = null;
+    let isFlushing = false;
+
+    const TARGET_RENDER_NAMES = [
+        'renderAll',
+        'renderDashboard',
+        'renderCapacity',
+        'renderPlans',
+        'renderActuals',
+        'renderQGate',
+        'renderStockWipFg',
+        'renderWipFg',
+        'renderStockWip',
+        'renderStockFg',
+        'renderDelivery',
+        'renderDieMaintenance',
+        'renderThParts'
+    ];
+
+    function flushQueuedRenders() {
+        flushTimer = null;
+        if (isFlushing) {
+            flushTimer = setTimeout(flushQueuedRenders, 80);
+            return;
+        }
+        isFlushing = true;
+        const queue = Array.from(pendingFns.entries());
+        pendingFns.clear();
+
+        try {
+            for (let i = 0; i < queue.length; i++) {
+                const [, entry] = queue[i];
+                try {
+                    entry.orig.apply(entry.ctx, entry.args);
+                } catch (err) {
+                    console.warn('Render warning:', err);
+                }
+            }
+        } finally {
+            isFlushing = false;
+            if (pendingFns.size > 0 && !flushTimer) {
+                flushTimer = setTimeout(flushQueuedRenders, 100);
+            }
+        }
+    }
+
+    function scheduleGuardedCall(name, orig, ctx, args, delay = 120) {
+        pendingFns.set(name, { orig, ctx, args });
+        if (flushTimer) clearTimeout(flushTimer);
+        flushTimer = setTimeout(flushQueuedRenders, delay);
+    }
+
+    function wrapRenderFunctions() {
+        TARGET_RENDER_NAMES.forEach((fnName) => {
+            const currentFn = window[fnName];
+            if (typeof currentFn === 'function' && !currentFn.__isGuarded__) {
+                const guarded = function (...args) {
+                    scheduleGuardedCall(fnName, currentFn, this, args, 120);
+                };
+                guarded.__isGuarded__ = true;
+                guarded.__origFn__ = currentFn;
+                window[fnName] = guarded;
+            }
+        });
+    }
+
+    // หน่วงเวลาช่องค้นหาทุกหน้า (input) ไม่ให้คำนวณถี่เกินไปตอนพิมพ์
+    const searchDebounceTimers = new WeakMap();
+    document.addEventListener('input', function (e) {
+        const target = e.target;
+        if (!target || !target.matches || !target.matches('input[type="search"], input[type="text"], input[id*="Search"], input[id*="search"]')) {
+            return;
+        }
+        if (target.dataset.noDebounce === '1') return;
+
+        const prevTimer = searchDebounceTimers.get(target);
+        if (prevTimer) clearTimeout(prevTimer);
+
+        const nextTimer = setTimeout(() => {
+            searchDebounceTimers.delete(target);
+        }, 150);
+        searchDebounceTimers.set(target, nextTimer);
+    }, true);
+
+    wrapRenderFunctions();
+    window.addEventListener('load', () => {
+        wrapRenderFunctions();
+        setTimeout(wrapRenderFunctions, 500);
+    });
+})();
 
 </script>
 </body>
