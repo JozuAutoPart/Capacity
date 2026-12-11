@@ -1081,98 +1081,72 @@
 
   </div>
 
-  <!-- คอลัมน์ขวา (ตารางประวัติการส่งมอบสินค้า Delivery Log เดิม) -->
-  <div class="col-lg-8">
+<!-- แถวหลักของหน้า Delivery: วางเรียงต่อกันในแถวเดียว -->
+<div class="row g-3 align-items-start">
+
+  <!-- 1. กล่องเดิม: อัปโหลด PDS ตัด Stock FG -->
+  <div class="col-lg-3">
+    <div class="card ...">
+      ... (โค้ดอัปโหลด PDS เดิม) ...
+    </div>
+  </div>
+
+  <!-- 2. กล่องใหม่: ยิง Delivery จาก Tag (อยู่ต่อจากกล่อง PDS ทันที) -->
+  <div class="col-lg-3">
+    <div class="card bg-dark border-info" id="scanTagDeliveryCard">
+      <div class="card-body">
+        <h6 class="card-title text-info fw-bold mb-2">
+          <i class="fas fa-barcode me-1"></i> ยิง Delivery จาก Tag (ตัด Stock FG)
+        </h6>
+
+        <div class="mb-2">
+          <label for="tagScanRawInput" class="form-label small text-light mb-1">
+            ยิงบาร์โค้ด / QR บน Tag (หรือพิมพ์รหัส)
+          </label>
+          <input
+            type="text"
+            id="tagScanRawInput"
+            class="form-control form-control-sm bg-secondary text-white border-0"
+            placeholder="สแกน Tag แล้วกด Enter"
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label for="tagPartNoInput" class="form-label small text-light mb-1">Part No.</label>
+            <input type="text" id="tagPartNoInput" class="form-control form-control-sm" placeholder="เช่น 55391-0A010" />
+          </div>
+          <div class="col-6">
+            <label for="tagLotNoInput" class="form-label small text-light mb-1">Lot No.</label>
+            <input type="text" id="tagLotNoInput" class="form-control form-control-sm" placeholder="Lot No." />
+          </div>
+          <div class="col-6">
+            <label for="tagQtyInput" class="form-label small text-light mb-1">จำนวนส่งมอบ</label>
+            <input type="number" id="tagQtyInput" class="form-control form-control-sm" min="1" placeholder="0" />
+          </div>
+          <div class="col-6">
+            <label for="tagCustomerInput" class="form-label small text-light mb-1">ลูกค้า</label>
+            <input type="text" id="tagCustomerInput" class="form-control form-control-sm" placeholder="เช่น STEM-A, MSFT" />
+          </div>
+        </div>
+
+        <div class="d-grid">
+          <button type="button" id="btnSubmitTagDelivery" class="btn btn-info btn-sm fw-bold text-dark">
+            <i class="fas fa-check-circle me-1"></i> 2. บันทึก Delivery จาก Tag
+          </button>
+        </div>
+        <div id="tagScanStatusMsg" class="small mt-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. ตารางเดิม: ประวัติการส่งมอบสินค้า (Delivery Log) -->
+  <div class="col-lg-6">
     ... (ตาราง Delivery Log เดิม) ...
   </div>
 
 </div>
-           <!-- TAB 8: DIE MAINTENANCE & PM -->
-            <div class="tab-pane fade" id="tab-die">
-                <div class="row g-3">
-                    <div class="col-md-7">
-                        <div class="card p-3 mb-3">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <h5 class="m-0"><i class="fas fa-shield-alt me-2 text-warning"></i>ระบบติดตาม Preventative Maintenance (Die PM)</h5>
-                                <div>
-                                    <span class="badge bg-danger me-1">PM Due: <span id="diePmDueCount">0</span></span>
-                                    <span class="badge bg-warning text-dark">Near PM: <span id="diePmNearCount">0</span></span>
-                                </div>
-                            </div>
-                            <small class="text-muted mb-3 d-block">กำหนดรอบบำรุงรักษาแม่พิมพ์ (PM Limit) ทุกๆ 40,000 Strokes</small>
-                            <div class="mb-3">
-                               <input type="text" id="dieSearchInput" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="🔍 ค้นหา Part No. หรือ Line..." onkeyup="renderDiePM()">
-                            </div>
-                            <div class="table-responsive">
-                                <table class="table table-dark table-hover align-middle m-0">
-                                    <thead>
-                                        <tr>
-                                            <th>Part No.</th>
-                                            <th>Line</th>
-                                            <th>Stroke สะสม</th>
-                                            <th>PM Limit</th>
-                                            <th>PM Progress</th>
-                                            <th>Status</th>
-                                            <th>Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="diePmTableBody"></tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-md-5">
-                        <div class="card p-3 mb-3">
-                            <h5 class="mb-3"><i class="fas fa-wrench me-2"></i>บันทึกการแจ้งซ่อม / Breakdown (BM)</h5>
-                            <form id="dieForm" onsubmit="submitDieBm(event)">
-                                <div class="mb-2">
-                                    <label class="form-label small">วันที่เกิดปัญหา</label>
-                                    <input type="date" id="bmDate" class="form-control form-control-sm" required>
-                                </div>
-                                <div class="mb-2">
-                                    <label class="form-label small">Part No. แม่พิมพ์</label>
-                                    <input type="text" id="bmPartNo" class="form-control form-control-sm" placeholder="เช่น 17154-0T040" required>
-                                </div>
-                                <div class="mb-2">
-                                    <label class="form-label small">อาการเสีย / รายละเอียดปัญหา</label>
-                                    <textarea id="bmProblem" class="form-control form-control-sm" rows="2" placeholder="เช่น แม่พิมพ์แตก, ชิ้นงานเป็นรอย" required></textarea>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label small">ผู้แจ้งซ่อม</label>
-                                    <input type="text" id="bmReporter" class="form-control form-control-sm" placeholder="เช่น ช่างอ๊อด" required>
-                                </div>
-                                <div class="mb-2">
-                                <label class="form-label small">แนบรูปถ่ายปัญหา / Die เสีย</label>
-                                <input type="file" class="form-control form-control-sm" id="bmImageInput" accept="image/*">
-                                <div id="bmImagePreviewContainer" class="mt-2 text-center" style="display:none;">
-                                    <img id="bmImagePreview" src="" alt="Preview" style="max-height: 100px; border-radius: 4px; border: 1px solid #444;">
-                                </div>
-                                </div>
-                                <button type="submit" class="btn btn-danger btn-sm w-100 mt-2"><i class="fas fa-exclamation-triangle me-1"></i> บันทึกแจ้งซ่อม (Breakdown)</button>
-                            </form>
-                        </div>
-
-                        <div class="card p-3">
-                            <h5 class="mb-3"><i class="fas fa-history me-2"></i>ประวัติการซ่อมแม่พิมพ์</h5>
-                            <div class="table-responsive">
-                                <table class="table table-dark table-hover align-middle m-0">
-                                    <thead>
-                                        <tr>
-                                            <th>Date</th>
-                                            <th>Part No.</th>
-                                            <th>Problem</th>
-                                            <th>Reporter</th>
-                                            <th class="text-center">Printer</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="bmTableBody"></tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
             
 <!-- 🚀 TAB: TH PARTS STATUS (ฟอนต์ใหญ่ชัดเจน) -->
 <div class="tab-pane fade" id="tab-th-parts">
