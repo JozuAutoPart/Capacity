@@ -1017,65 +1017,62 @@
         </div>
     </div>
 </div>
-<div class="row g-3 align-items-start">
+<!-- โครงสร้างคอลัมน์ฝั่งซ้าย (วางกล่องยิง Tag ต่อท้ายกล่อง PDS ตรงกรอบสีแดง "ตรงนี้ครับ") -->
+<div class="col-lg-4"> <!-- หรือคอลัมน์ฝั่งซ้ายเดิมของหน้า Delivery -->
 
-  <!-- คอลัมน์ 1: อัปโหลด PDS ตัด Stock FG -->
-  <div class="col-lg-3">
-    <!-- วางโค้ดกล่องอัปโหลด PDS เดิมตรงนี้ -->
+  <!-- กล่องบน: อัปโหลด PDS ตัด Stock FG (ของเดิม) -->
+  <div class="card ...">
+    ... (โค้ดกล่องอัปโหลด PDS เดิม) ...
   </div>
 
-  <!-- คอลัมน์ 2: ประวัติการส่งมอบสินค้า (Delivery Log) -->
-  <div class="col-lg-5">
-    <!-- วางโค้ดตาราง Delivery Log เดิมตรงนี้ -->
-  </div>
+  <!-- กล่องล่าง (ตรงนี้ครับ): ยิง Delivery จาก Tag (ตัด Stock FG) -->
+  <div class="card bg-dark border-info mt-3" id="scanTagDeliveryCard">
+    <div class="card-body">
+      <h6 class="card-title text-info fw-bold mb-2">
+        <i class="fas fa-barcode me-1"></i> ยิง Delivery จาก Tag (ตัด Stock FG)
+      </h6>
 
-  <!-- คอลัมน์ 3: อยู่ข้างๆ ประวัติการส่งมอบสินค้า -->
-  <div class="col-lg-4">
-    <div class="card bg-dark border-info" id="scanTagDeliveryCard">
-      <div class="card-body">
-        <h6 class="card-title text-info fw-bold mb-2">
-          <i class="fas fa-barcode me-1"></i> ยิง Delivery จาก Tag (ตัด Stock FG)
-        </h6>
-
-        <div class="mb-2">
-          <label for="tagScanRawInput" class="form-label small text-light mb-1">
-            ยิงบาร์โค้ด / QR บน Tag (หรือพิมพ์รหัส)
-          </label>
-          <input
-            type="text"
-            id="tagScanRawInput"
-            class="form-control form-control-sm bg-secondary text-white border-0"
-            placeholder="สแกน Tag แล้วกด Enter"
-            autocomplete="off"
-          />
+      <div class="mb-2">
+        <label for="tagScanRawInput" class="form-label small text-light mb-1">
+          ยิงบาร์โค้ด / QR บน Tag (หรือพิมพ์รหัส)
+        </label>
+        <input
+          type="text"
+          id="tagScanRawInput"
+          class="form-control form-control-sm bg-secondary text-white border-0"
+          placeholder="สแกน Tag แล้วกด Enter หรือแยกกรอกด้านล่าง"
+          autocomplete="off"
+        />
+        <div class="form-text text-secondary small" style="font-size: 0.75rem;">
+          รองรับคั่นด้วย <code>|</code> หรือ <code>,</code> เช่น <code>55391-0A010|1229801|103|STEM-A</code>
         </div>
-
-        <div class="row g-2 mb-2">
-          <div class="col-6">
-            <label for="tagPartNoInput" class="form-label small text-light mb-1">Part No.</label>
-            <input type="text" id="tagPartNoInput" class="form-control form-control-sm" placeholder="เช่น 55391-0A010" />
-          </div>
-          <div class="col-6">
-            <label for="tagLotNoInput" class="form-label small text-light mb-1">Lot No.</label>
-            <input type="text" id="tagLotNoInput" class="form-control form-control-sm" placeholder="Lot No." />
-          </div>
-          <div class="col-6">
-            <label for="tagQtyInput" class="form-label small text-light mb-1">จำนวนส่งมอบ</label>
-            <input type="number" id="tagQtyInput" class="form-control form-control-sm" min="1" placeholder="0" />
-          </div>
-          <div class="col-6">
-            <label for="tagCustomerInput" class="form-label small text-light mb-1">ลูกค้า</label>
-            <input type="text" id="tagCustomerInput" class="form-control form-control-sm" placeholder="STEM-A, MSFT" />
-          </div>
-        </div>
-
-        <div class="d-grid">
-          <button type="button" id="btnSubmitTagDelivery" class="btn btn-info btn-sm fw-bold text-dark">
-            <i class="fas fa-check-circle me-1"></i> 2. บันทึก Delivery จาก Tag
-          </button>
-        </div>
-        <div id="tagScanStatusMsg" class="small mt-2"></div>
       </div>
+
+      <div class="row g-2 mb-2">
+        <div class="col-6">
+          <label for="tagPartNoInput" class="form-label small text-light mb-1">Part No.</label>
+          <input type="text" id="tagPartNoInput" class="form-control form-control-sm" placeholder="เช่น 55391-0A010" />
+        </div>
+        <div class="col-6">
+          <label for="tagLotNoInput" class="form-label small text-light mb-1">Lot No.</label>
+          <input type="text" id="tagLotNoInput" class="form-control form-control-sm" placeholder="Lot No." />
+        </div>
+        <div class="col-6">
+          <label for="tagQtyInput" class="form-label small text-light mb-1">จำนวนส่งมอบ</label>
+          <input type="number" id="tagQtyInput" class="form-control form-control-sm" min="1" placeholder="0" />
+        </div>
+        <div class="col-6">
+          <label for="tagCustomerInput" class="form-label small text-light mb-1">ลูกค้า</label>
+          <input type="text" id="tagCustomerInput" class="form-control form-control-sm" placeholder="STEM-A, MSFT" />
+        </div>
+      </div>
+
+      <div class="d-grid">
+        <button type="button" id="btnSubmitTagDelivery" class="btn btn-info btn-sm fw-bold text-dark">
+          <i class="fas fa-check-circle me-1"></i> 2. บันทึก Delivery จาก Tag
+        </button>
+      </div>
+      <div id="tagScanStatusMsg" class="small mt-2"></div>
     </div>
   </div>
 
