@@ -1017,6 +1017,56 @@
         </div>
     </div>
 </div>
+            <!-- กล่องยิง Delivery จาก Tag -->
+<div class="card bg-dark border-info mt-3" id="scanTagDeliveryCard">
+  <div class="card-body">
+    <h6 class="card-title text-info fw-bold mb-2">
+      <i class="fas fa-barcode me-1"></i> ยิง Delivery จาก Tag (ตัด Stock FG)
+    </h6>
+
+    <div class="mb-2">
+      <label for="tagScanRawInput" class="form-label small text-light mb-1">
+        ยิงบาร์โค้ด / QR บน Tag (หรือพิมพ์รหัส)
+      </label>
+      <input
+        type="text"
+        id="tagScanRawInput"
+        class="form-control form-control-sm bg-secondary text-white border-0"
+        placeholder="สแกน Tag แล้วกด Enter หรือแยกกรอกด้านล่าง"
+        autocomplete="off"
+      />
+      <div class="form-text text-secondary small">
+        รองรับรูปแบบคั่นด้วย <code>|</code> หรือ <code>,</code> เช่น <code>55391-0A010|1229801|103|STEM-A</code>
+      </div>
+    </div>
+
+    <div class="row g-2 mb-2">
+      <div class="col-6">
+        <label for="tagPartNoInput" class="form-label small text-light mb-1">Part No.</label>
+        <input type="text" id="tagPartNoInput" class="form-control form-control-sm" placeholder="เช่น 55391-0A010" />
+      </div>
+      <div class="col-6">
+        <label for="tagLotNoInput" class="form-label small text-light mb-1">Lot No.</label>
+        <input type="text" id="tagLotNoInput" class="form-control form-control-sm" placeholder="Lot No." />
+      </div>
+      <div class="col-6">
+        <label for="tagQtyInput" class="form-label small text-light mb-1">จำนวนส่งมอบ</label>
+        <input type="number" id="tagQtyInput" class="form-control form-control-sm" min="1" placeholder="0" />
+      </div>
+      <div class="col-6">
+        <label for="tagCustomerInput" class="form-label small text-light mb-1">ลูกค้า</label>
+        <input type="text" id="tagCustomerInput" class="form-control form-control-sm" placeholder="เช่น STEM-A, STEM-B, MSFT" />
+      </div>
+    </div>
+
+    <div class="d-grid gap-2">
+      <button type="button" id="btnSubmitTagDelivery" class="btn btn-info btn-sm fw-bold text-dark">
+        <i class="fas fa-check-circle me-1"></i> 2. บันทึก Delivery จาก Tag
+      </button>
+    </div>
+    <div id="tagScanStatusMsg" class="small mt-2"></div>
+  </div>
+</div>
            <!-- TAB 8: DIE MAINTENANCE & PM -->
             <div class="tab-pane fade" id="tab-die">
                 <div class="row g-3">
@@ -4612,6 +4662,157 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+    (function () {
+  let lastScanSignature = '';
+  let lastScanTime = 0;
+
+  function setTagStatus(msg, typeClass = 'text-info') {
+    const el = document.getElementById('tagScanStatusMsg');
+    if (!el) return;
+    el.className = `small mt-2 ${typeClass}`;
+    el.textContent = msg;
+  }
+
+  function parseTagPayload(rawText) {
+    const clean = String(rawText || '').trim();
+    if (!clean) return null;
+
+    // แยกค่ากรณีเครื่องสแกนส่งมาเป็นชุด เช่น PartNo|LotNo|Qty|Customer หรือคั่นด้วย , หรือ ;
+    const parts = clean.split(/[|,;\t]+/).map(s => s.trim()).filter(Boolean);
+    if (parts.length >= 3) {
+      return {
+        partNo: parts[0].toUpperCase(),
+        lotNo: parts[1] || '-',
+        qty: Number(String(parts[2]).replace(/,/g, '')) || 0,
+        customer: (parts[3] || '').toUpperCase()
+      };
+    }
+
+    // กรณียิงมาเฉพาะ Part No. เดี่ยวๆ ให้เติมลงช่อง Part No. แล้วโฟกัสจำนวน
+    return {
+      partNo: clean.toUpperCase(),
+      lotNo: '',
+      qty: 0,
+      customer: ''
+    };
+  }
+
+  function handleRawTagScan() {
+    const rawInput = document.getElementById('tagScanRawInput');
+    if (!rawInput) return;
+
+    const parsed = parseTagPayload(rawInput.value);
+    if (!parsed) return;
+
+    const partEl = document.getElementById('tagPartNoInput');
+    const lotEl = document.getElementById('tagLotNoInput');
+    const qtyEl = document.getElementById('tagQtyInput');
+    const custEl = document.getElementById('tagCustomerInput');
+
+    if (partEl && parsed.partNo) partEl.value = parsed.partNo;
+    if (lotEl && parsed.lotNo) lotEl.value = parsed.lotNo;
+    if (qtyEl && parsed.qty > 0) qtyEl.value = parsed.qty;
+    if (custEl && parsed.customer) custEl.value = parsed.customer;
+
+    rawInput.value = '';
+
+    // ถ้ามี Part No. และ Qty ครบแล้วให้บันทึกทันที แต่กันยิงซ้ำรหัสเดิมใน 1.5 วินาที
+    if (parsed.partNo && parsed.qty > 0) {
+      const sig = `${parsed.partNo}|${parsed.lotNo}|${parsed.qty}|${parsed.customer}`;
+      const now = Date.now();
+      if (sig === lastScanSignature && now - lastScanTime < 1500) {
+        setTagStatus('ตรวจพบการยิง Tag ซ้ำในเวลาใกล้เคียง ระบบกันซ้ำให้แล้ว', 'text-warning');
+        return;
+      }
+      lastScanSignature = sig;
+      lastScanTime = now;
+      submitTagDelivery();
+    } else {
+      setTagStatus(`รับรหัส ${parsed.partNo} แล้ว กรอก/ยิงจำนวนแล้วกดบันทึก`, 'text-warning');
+      if (qtyEl) qtyEl.focus();
+    }
+  }
+
+  function submitTagDelivery() {
+    const partNo = String(document.getElementById('tagPartNoInput')?.value || '').trim().toUpperCase();
+    const lotNo = String(document.getElementById('tagLotNoInput')?.value || '').trim() || '-';
+    const qty = Number(document.getElementById('tagQtyInput')?.value || 0);
+    const customer = String(document.getElementById('tagCustomerInput')?.value || '').trim().toUpperCase() || '-';
+
+    if (!partNo || qty <= 0) {
+      setTagStatus('กรุณาระบุ Part No. และจำนวนส่งมอบให้ถูกต้อง', 'text-danger');
+      return;
+    }
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const record = {
+      id: Date.now(),
+      date: todayStr,
+      "วันที่ส่งมอบ": todayStr,
+      partNo: partNo,
+      "Part No.": partNo,
+      lotNo: lotNo,
+      "Lot No.": lotNo,
+      qty: qty,
+      "จำนวนส่งมอบ": qty,
+      customer: customer,
+      "ลูกค้า": customer,
+      remark: 'ยิงจาก Tag (ตัด Stock FG)',
+      "หมายเหตุ / DO": 'ยิงจาก Tag (ตัด Stock FG)'
+    };
+
+    // ผูกกับตัวแปร/ฟังก์ชันที่มีอยู่เดิมในระบบหากพบ
+    if (typeof window.deliveryLogs !== 'undefined' && Array.isArray(window.deliveryLogs)) {
+      window.deliveryLogs.unshift(record);
+    }
+    if (typeof window.renderDeliveryLog === 'function') {
+      window.renderDeliveryLog();
+    } else if (typeof window.renderDelivery === 'function') {
+      window.renderDelivery();
+    }
+    if (typeof window.renderStockWipFg === 'function') {
+      window.renderStockWipFg();
+    } else if (typeof window.renderWipFg === 'function') {
+      window.renderWipFg();
+    }
+
+    // ส่งข้อมูลไป Google Apps Script ถ้ามี GOOGLE_SCRIPT_URL
+    if (typeof GOOGLE_SCRIPT_URL !== 'undefined' && GOOGLE_SCRIPT_URL) {
+      fetch(GOOGLE_SCRIPT_URL, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'saveDelivery', data: record })
+      }).catch(err => console.warn('Sync delivery warning:', err));
+    }
+
+    // ล้างช่องกรอกและโฟกัสกลับไปที่ช่องยิง Tag เพื่อยิงใบถัดไปได้ต่อเนื่อง
+    document.getElementById('tagPartNoInput').value = '';
+    document.getElementById('tagLotNoInput').value = '';
+    document.getElementById('tagQtyInput').value = '';
+    document.getElementById('tagCustomerInput').value = '';
+
+    const rawInput = document.getElementById('tagScanRawInput');
+    if (rawInput) rawInput.focus();
+
+    setTagStatus(`บันทึก Delivery ${partNo} จำนวน ${qty.toLocaleString()} เรียบร้อย`, 'text-success');
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const rawInput = document.getElementById('tagScanRawInput');
+    const btnSubmit = document.getElementById('btnSubmitTagDelivery');
+
+    if (rawInput) {
+      rawInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleRawTagScan();
+        }
+      });
+    }
+    if (btnSubmit) {
+      btnSubmit.addEventListener('click', submitTagDelivery);
+    }
+  });
+})();
 // --- TAB 8: DIE MAINTENANCE & PM ---
 function submitDieBm(e) {
     if (e) e.preventDefault();
