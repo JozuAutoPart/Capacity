@@ -5084,8 +5084,10 @@ function resolveMaterialUnit(rawUnit, typeOrSize) {
     const u = String(rawUnit || '').trim().toLowerCase();
     const spec = String(typeOrSize || '').trim().toLowerCase();
 
-    if (u === 'kg' || u === 'kg.' || /\bkg\b/i.test(spec)) return 'Kg.';
-    if (/\bcoil\b|xcoil\b|\/coil/i.test(spec) || u === 'coil') return 'Coil';
+    // ให้ทั้ง kg, kg. และสเปกที่เป็น coil แสดงหน่วยเป็น Kg
+    if (u === 'kg' || u === 'kg.' || /\bkg\b/i.test(spec) || /\bcoil\b|xcoil\b|\/coil/i.test(spec) || u === 'coil') {
+        return 'Kg';
+    }
     if (u === 'sheet') return 'Sheet';
     return rawUnit ? String(rawUnit).trim() : 'Sheet';
 }
